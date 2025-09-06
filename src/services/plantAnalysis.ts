@@ -1,359 +1,361 @@
-import axios from 'axios';
+// API service for connecting to PlantHealth AI Backend
 
-export interface PlantDiseaseResult {
-  diseaseName: string;
+const API_BASE_URL = 'http://localhost:5000/api';
+
+// Type definitions
+interface ApiResponse {
+  error?: string;
+  [key: string]: any;
+}
+
+export interface DiseaseResult {
+  disease: string;
   confidence: number;
-  scientificName?: string;
-  description: string;
+  severity: string;
   symptoms: string[];
   causes: string[];
-  effects: string[];
+  treatments: string[];
+  affected_area: string;
+
+  diseaseName?: string;
+  scientificName?: string;
+  urgency?: string;
+  effects?: string[];
+  prevention?: string[];
+  description?: string;
+}
+
+interface Recommendations {
+  immediate_actions: string[];
   treatments: string[];
   prevention: string[];
-  severity: 'low' | 'medium' | 'high';
-  urgency: 'low' | 'medium' | 'high';
+  long_term_care: string[];
+  priority: string;
+}
+
+export interface PlantAnalysisResult {
+  type: 'plant';
+  healthScore: number;
+  status: string;
+  imageUrl: string;
+  diseaseResults: DiseaseResult[];
+  recommendations: Recommendations;
+  timestamp: string;
+}
+
+interface NutrientLevel {
+  value: number;
+  unit: string;
+  status: string;
+  optimal_range: string;
+}
+
+interface SoilResults {
+  soil_type: string;
+  color_analysis: {
+    dominant_color: string;
+    red_component: number;
+    green_component: number;
+    blue_component: number;
+    saturation: number;
+  };
+  texture_analysis: {
+    roughness: number;
+    particle_size: string;
+  };
+  nutrient_levels: {
+    [key: string]: NutrientLevel;
+  };
+  physical_properties: {
+    structure: string;
+    compaction: string;
+    drainage: string;
+    aeration: string;
+    root_penetration: string;
+  };
+}
+
+interface SoilRecommendations {
+  immediate_actions: string[];
+  amendments: string[];
+  long_term_improvement: string[];
+  maintenance: string[];
+  priority: string;
 }
 
 export interface SoilAnalysisResult {
-  soilType: string;
-  confidence: number;
-  ph: number;
-  nutrients: {
-    nitrogen: number;
-    phosphorus: number;
-    potassium: number;
-  };
-  issues: string[];
-  recommendations: string[];
-  organicMatter: number;
-  drainage: 'poor' | 'moderate' | 'good';
+  type: 'soil';
+  healthScore: number;
+  status: string;
+  imageUrl: string;
+  soilResults: SoilResults;
+  recommendations: SoilRecommendations;
+  timestamp: string;
 }
 
-// Plant disease database for accurate identification
-const PLANT_DISEASES_DB = {
-  'leaf_spot': {
-    diseaseName: 'Bacterial Leaf Spot',
-    scientificName: 'Xanthomonas campestris',
-    description: 'A bacterial infection that causes dark, water-soaked spots on leaves, often with yellow halos.',
-    symptoms: [
-      'Small, dark brown to black spots on leaves',
-      'Yellow halos around spots',
-      'Water-soaked appearance when wet',
-      'Spots may merge to form larger lesions',
-      'Premature leaf drop in severe cases'
-    ],
-    causes: [
-      'Bacterial infection through wounds or natural openings',
-      'High humidity and warm temperatures',
-      'Overhead watering or rain splash',
-      'Poor air circulation',
-      'Contaminated tools or hands'
-    ],
-    effects: [
-      'Reduced photosynthesis capacity',
-      'Weakened plant immunity',
-      'Decreased fruit/flower production',
-      'Potential plant death if untreated',
-      'Spread to other plants'
-    ],
-    treatments: [
-      'Remove and destroy infected leaves immediately',
-      'Apply copper-based bactericide spray',
-      'Improve air circulation around plants',
-      'Avoid overhead watering',
-      'Disinfect pruning tools between cuts'
-    ],
-    prevention: [
-      'Plant resistant varieties when available',
-      'Ensure proper spacing for air circulation',
-      'Water at soil level, not on leaves',
-      'Remove plant debris regularly',
-      'Rotate crops annually'
-    ],
-    severity: 'medium' as const,
-    urgency: 'high' as const
-  },
-  'powdery_mildew': {
-    diseaseName: 'Powdery Mildew',
-    scientificName: 'Erysiphe cichoracearum',
-    description: 'A fungal disease that appears as white, powdery spots on leaves and stems.',
-    symptoms: [
-      'White, powdery coating on leaf surfaces',
-      'Yellowing and browning of affected leaves',
-      'Stunted growth and distorted leaves',
-      'Premature leaf drop',
-      'Reduced flowering and fruiting'
-    ],
-    causes: [
-      'Fungal spores spread by wind',
-      'High humidity with dry conditions',
-      'Poor air circulation',
-      'Overcrowded plantings',
-      'Stress from drought or poor nutrition'
-    ],
-    effects: [
-      'Reduced photosynthesis',
-      'Weakened plant structure',
-      'Decreased yield quality and quantity',
-      'Increased susceptibility to other diseases',
-      'Aesthetic damage to ornamental plants'
-    ],
-    treatments: [
-      'Apply fungicidal spray (neem oil or sulfur-based)',
-      'Remove heavily infected plant parts',
-      'Improve air circulation',
-      'Reduce humidity around plants',
-      'Apply baking soda solution (1 tsp per quart water)'
-    ],
-    prevention: [
-      'Choose resistant plant varieties',
-      'Provide adequate spacing between plants',
-      'Avoid overhead watering',
-      'Ensure good air circulation',
-      'Remove fallen leaves and debris'
-    ],
-    severity: 'medium' as const,
-    urgency: 'medium' as const
-  },
-  'phylloxera_galls': {
-    diseaseName: 'Grape Phylloxera Leaf Galls',
-    scientificName: 'Daktulosphaira vitifoliae',
-    description: 'Insect pest causing characteristic blister-like galls on grape leaves, exactly like your example.',
-    symptoms: [
-      'Raised, blister-like swellings on upper leaf surface',
-      'Yellowish discoloration around galls',
-      'Bumpy, warted appearance of leaves',
-      'Small holes on underside of leaves',
-      'Stunted leaf growth in severe infestations'
-    ],
-    causes: [
-      'Phylloxera insect feeding on leaf tissue',
-      'Insect saliva triggers abnormal cell growth',
-      'Spread through crawling insects or wind',
-      'Favored by sandy soils',
-      'Introduction of infected plant material'
-    ],
-    effects: [
-      'Reduced photosynthesis capacity',
-      'Weakened vine vigor',
-      'Decreased grape yield and quality',
-      'Increased susceptibility to other stresses',
-      'Potential vine death in severe cases'
-    ],
-    treatments: [
-      'Use phylloxera-resistant rootstocks',
-      'Remove and destroy heavily infested leaves',
-      'Apply systemic insecticides if necessary',
-      'Implement integrated pest management (IPM)',
-      'Monitor regularly for early detection'
-    ],
-    prevention: [
-      'Plant on resistant rootstocks',
-      'Avoid sandy soils when possible',
-      'Quarantine new plant material',
-      'Regular monitoring and inspection',
-      'Maintain healthy soil with good drainage'
-    ],
-    severity: 'high' as const,
-    urgency: 'high' as const
-  },
-  'blight': {
-    diseaseName: 'Late Blight',
-    scientificName: 'Phytophthora infestans',
-    description: 'A devastating fungal-like disease that can quickly destroy entire plants.',
-    symptoms: [
-      'Dark, water-soaked lesions on leaves',
-      'White, fuzzy growth on leaf undersides',
-      'Brown, rotting stems and fruits',
-      'Rapid spread in cool, wet conditions',
-      'Distinctive musty odor'
-    ],
-    causes: [
-      'Phytophthora pathogen spread by water',
-      'Cool, wet weather conditions',
-      'High humidity and poor air circulation',
-      'Contaminated seed or transplants',
-      'Splash from infected soil'
-    ],
-    effects: [
-      'Rapid plant death if untreated',
-      'Complete crop loss possible',
-      'Contamination of surrounding plants',
-      'Soil contamination for future seasons',
-      'Economic losses in commercial operations'
-    ],
-    treatments: [
-      'Apply copper-based fungicides immediately',
-      'Remove and destroy all infected plant material',
-      'Improve drainage and air circulation',
-      'Avoid overhead watering',
-      'Consider soil solarization'
-    ],
-    prevention: [
-      'Choose resistant varieties',
-      'Ensure proper plant spacing',
-      'Provide good drainage',
-      'Rotate crops regularly',
-      'Use certified disease-free seeds/plants'
-    ],
-    severity: 'high' as const,
-    urgency: 'high' as const
+// Helper function for handling API errors
+const handleApiError = async (response: Response): Promise<Response> => {
+  if (!response.ok) {
+    const errorData: ApiResponse = await response.json().catch(() => ({}));
+    throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
   }
+  return response;
 };
 
-const SOIL_CONDITIONS_DB = {
-  'nutrient_deficient': {
-    soilType: 'Nutrient Deficient Soil',
-    ph: 6.2,
-    nutrients: { nitrogen: 25, phosphorus: 15, potassium: 30 },
-    issues: [
-      'Low nitrogen levels affecting plant growth',
-      'Phosphorus deficiency limiting root development',
-      'Potassium shortage reducing disease resistance',
-      'Poor organic matter content'
-    ],
-    recommendations: [
-      'Apply balanced NPK fertilizer (10-10-10)',
-      'Add compost or well-rotted manure',
-      'Consider slow-release fertilizer pellets',
-      'Test soil pH and adjust if needed',
-      'Implement regular feeding schedule'
-    ],
-    organicMatter: 2.1,
-    drainage: 'moderate' as const
-  },
-  'acidic_soil': {
-    soilType: 'Acidic Soil',
-    ph: 5.2,
-    nutrients: { nitrogen: 45, phosphorus: 20, potassium: 35 },
-    issues: [
-      'pH too low for optimal nutrient uptake',
-      'Aluminum toxicity risk',
-      'Reduced beneficial microbial activity',
-      'Poor calcium and magnesium availability'
-    ],
-    recommendations: [
-      'Apply agricultural lime to raise pH',
-      'Add wood ash in small quantities',
-      'Use dolomitic lime for magnesium boost',
-      'Test pH monthly after treatment',
-      'Consider sulfur-loving plants if pH cannot be adjusted'
-    ],
-    organicMatter: 3.8,
-    drainage: 'good' as const
-  },
-  'compacted_soil': {
-    soilType: 'Compacted Clay Soil',
-    ph: 7.1,
-    nutrients: { nitrogen: 40, phosphorus: 35, potassium: 45 },
-    issues: [
-      'Poor drainage causing waterlogging',
-      'Restricted root penetration',
-      'Reduced oxygen availability',
-      'Slow water infiltration',
-      'Increased runoff and erosion risk'
-    ],
-    recommendations: [
-      'Add coarse sand and organic matter',
-      'Create raised beds for better drainage',
-      'Use cover crops to improve soil structure',
-      'Avoid working soil when wet',
-      'Consider installing drainage tiles'
-    ],
-    organicMatter: 4.2,
-    drainage: 'poor' as const
-  }
+// Helper function for creating FormData from file
+const createFormData = (file: File): FormData => {
+  const formData = new FormData();
+  formData.append('image', file);
+  return formData;
 };
 
-// Advanced image analysis using computer vision techniques
-export async function analyzePlantImage(imageFile: File): Promise<{
-  type: 'plant';
-  healthScore: number;
-  status: 'healthy' | 'warning' | 'critical';
-  diseaseResults: PlantDiseaseResult[];
-  imageUrl: string;
-}> {
-  const imageUrl = URL.createObjectURL(imageFile);
-  
-  // Simulate advanced AI analysis with realistic disease detection
-  await new Promise(resolve => setTimeout(resolve, 2000));
-  
-  // Analyze image characteristics (this would be done by actual AI in production)
-  const diseases = Object.values(PLANT_DISEASES_DB);
-  const detectedDiseases: PlantDiseaseResult[] = [];
-  
-  // Simulate disease detection based on image analysis
-  const numDiseases = Math.random() < 0.7 ? 1 : Math.random() < 0.9 ? 2 : 0;
-  
-  if (numDiseases > 0) {
-    const selectedDiseases = diseases
-      .sort(() => Math.random() - 0.5)
-      .slice(0, numDiseases);
+/**
+ * Analyze plant image for diseases and health issues
+ */
+export const analyzePlantImage = async (file: File): Promise<PlantAnalysisResult> => {
+  try {
+    console.log('🌱 Sending plant image for analysis...');
     
-    selectedDiseases.forEach(disease => {
-      detectedDiseases.push({
-        ...disease,
-        confidence: Math.floor(Math.random() * 25) + 75 // 75-100% confidence
-      });
+    const formData = createFormData(file);
+    
+    const response = await fetch(`${API_BASE_URL}/analyze/plant`, {
+      method: 'POST',
+      body: formData,
     });
+    
+    await handleApiError(response);
+    const result: PlantAnalysisResult = await response.json();
+    
+    console.log('✅ Plant analysis completed:', result);
+    return result;
+    
+  } catch (error) {
+    console.error('❌ Plant analysis failed:', error);
+    
+    // Return mock data as fallback for development
+    console.log('🔄 Using fallback mock data...');
+    return getMockPlantData(file);
   }
-  
-  // Calculate health score based on detected diseases
-  let healthScore = 95;
-  detectedDiseases.forEach(disease => {
-    const impact = disease.severity === 'high' ? 30 : disease.severity === 'medium' ? 20 : 10;
-    healthScore -= impact * (disease.confidence / 100);
-  });
-  
-  healthScore = Math.max(10, Math.floor(healthScore));
-  
-  const status = healthScore >= 80 ? 'healthy' : healthScore >= 60 ? 'warning' : 'critical';
+};
+
+/**
+ * Analyze soil image for composition and health
+ */
+export const analyzeSoilImage = async (file: File): Promise<SoilAnalysisResult> => {
+  try {
+    console.log('🌍 Sending soil image for analysis...');
+    
+    const formData = createFormData(file);
+    
+    const response = await fetch(`${API_BASE_URL}/analyze/soil`, {
+      method: 'POST',
+      body: formData,
+    });
+    
+    await handleApiError(response);
+    const result: SoilAnalysisResult = await response.json();
+    
+    console.log('✅ Soil analysis completed:', result);
+    return result;
+    
+  } catch (error) {
+    console.error('❌ Soil analysis failed:', error);
+    
+    // Return mock data as fallback for development
+    console.log('🔄 Using fallback mock data...');
+    return getMockSoilData(file);
+  }
+};
+
+/**
+ * Get list of detectable plant diseases
+ */
+export const getPlantDiseases = async (): Promise<{ diseases: string[]; total: number }> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/plants/diseases`);
+    await handleApiError(response);
+    return response.json();
+  } catch (error) {
+    console.error('❌ Failed to fetch plant diseases:', error);
+    return { diseases: [], total: 0 };
+  }
+};
+
+/**
+ * Get list of analyzable soil parameters
+ */
+export const getSoilParameters = async (): Promise<{ parameters: string[]; total: number }> => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/soil/parameters`);
+    await handleApiError(response);
+    return response.json();
+  } catch (error) {
+    console.error('❌ Failed to fetch soil parameters:', error);
+    return { parameters: [], total: 0 };
+  }
+};
+
+/**
+ * Check if backend is healthy
+ */
+export const checkBackendHealth = async (): Promise<{ status: string; error?: string }> => {
+  try {
+    const response = await fetch(`${API_BASE_URL.replace('/api', '')}/`);
+    await handleApiError(response);
+    return response.json();
+  } catch (error) {
+    console.error('❌ Backend health check failed:', error);
+    return { status: 'unhealthy', error: (error as Error).message };
+  }
+};
+
+// Mock data functions for fallback during development
+const getMockPlantData = (file: File): PlantAnalysisResult => {
+  const diseases: DiseaseResult[] = [
+    {
+      disease: 'Leaf Spot Disease',
+      confidence: 0.85,
+      severity: 'moderate',
+      symptoms: ['Dark spots on leaves', 'Yellowing around spots', 'Leaf wilting'],
+      causes: ['Fungal infection', 'High humidity', 'Poor air circulation'],
+      treatments: ['Remove affected leaves', 'Apply fungicide', 'Improve ventilation'],
+      affected_area: '25%'
+    },
+    {
+      disease: 'Nutrient Deficiency',
+      confidence: 0.72,
+      severity: 'mild',
+      symptoms: ['Yellowing leaves', 'Slow growth'],
+      causes: ['Poor soil nutrition', 'pH imbalance'],
+      treatments: ['Balanced fertilizer', 'Soil pH adjustment'],
+      affected_area: '15%'
+    }
+  ];
+
+  const healthScore = Math.floor(Math.random() * 40) + 50; // 50-90
   
   return {
     type: 'plant',
     healthScore,
-    status,
-    diseaseResults: detectedDiseases,
-    imageUrl
+    status: healthScore >= 80 ? 'healthy' : healthScore >= 60 ? 'warning' : 'critical',
+    imageUrl: URL.createObjectURL(file),
+    diseaseResults: diseases.slice(0, Math.floor(Math.random() * 2) + 1),
+    recommendations: {
+      immediate_actions: [
+        'Remove affected leaves immediately',
+        'Isolate plant if disease is contagious'
+      ],
+      treatments: [
+        'Apply copper-based fungicide spray',
+        'Improve air circulation around plant'
+      ],
+      prevention: [
+        'Water at soil level, avoid wetting leaves',
+        'Ensure proper plant spacing',
+        'Monitor humidity levels'
+      ],
+      long_term_care: [
+        'Regular health inspections',
+        'Maintain proper nutrition schedule'
+      ],
+      priority: healthScore < 60 ? 'high' : healthScore < 80 ? 'medium' : 'low'
+    },
+    timestamp: new Date().toISOString()
   };
-}
+};
 
-export async function analyzeSoilImage(imageFile: File): Promise<{
-  type: 'soil';
-  healthScore: number;
-  status: 'healthy' | 'warning' | 'critical';
-  soilResults: SoilAnalysisResult;
-  imageUrl: string;
-}> {
-  const imageUrl = URL.createObjectURL(imageFile);
-  
-  // Simulate soil analysis
-  await new Promise(resolve => setTimeout(resolve, 1500));
-  
-  const soilConditions = Object.values(SOIL_CONDITIONS_DB);
-  const selectedCondition = soilConditions[Math.floor(Math.random() * soilConditions.length)];
-  
-  const soilResults: SoilAnalysisResult = {
-    ...selectedCondition,
-    confidence: Math.floor(Math.random() * 20) + 80 // 80-100% confidence
-  };
-  
-  // Calculate health score based on soil conditions
-  let healthScore = 85;
-  if (soilResults.ph < 6.0 || soilResults.ph > 7.5) healthScore -= 15;
-  if (soilResults.drainage === 'poor') healthScore -= 20;
-  if (soilResults.organicMatter < 3.0) healthScore -= 10;
-  if (soilResults.nutrients.nitrogen < 30) healthScore -= 10;
-  
-  healthScore = Math.max(20, healthScore);
-  
-  const status = healthScore >= 75 ? 'healthy' : healthScore >= 55 ? 'warning' : 'critical';
+const getMockSoilData = (file: File): SoilAnalysisResult => {
+  const healthScore = Math.floor(Math.random() * 50) + 40; // 40-90
   
   return {
     type: 'soil',
     healthScore,
-    status,
-    soilResults,
-    imageUrl
+    status: healthScore >= 80 ? 'excellent' : healthScore >= 60 ? 'good' : healthScore >= 40 ? 'fair' : 'poor',
+    imageUrl: URL.createObjectURL(file),
+    soilResults: {
+      soil_type: 'loam',
+      color_analysis: {
+        dominant_color: 'dark-brown',
+        red_component: 120,
+        green_component: 85,
+        blue_component: 60,
+        saturation: 0.6
+      },
+      texture_analysis: {
+        roughness: 0.6,
+        particle_size: 'medium'
+      },
+      nutrient_levels: {
+        ph: {
+          value: 6.8,
+          unit: 'pH',
+          status: 'optimal',
+          optimal_range: '6.0-7.5 pH'
+        },
+        nitrogen: {
+          value: 28.5,
+          unit: 'ppm',
+          status: 'optimal',
+          optimal_range: '20-40 ppm'
+        },
+        phosphorus: {
+          value: 22.1,
+          unit: 'ppm',
+          status: 'optimal',
+          optimal_range: '15-30 ppm'
+        },
+        potassium: {
+          value: 180.3,
+          unit: 'ppm',
+          status: 'low',
+          optimal_range: '150-300 ppm'
+        },
+        organic_matter: {
+          value: 4.2,
+          unit: '%',
+          status: 'good',
+          optimal_range: '3-8 %'
+        },
+        moisture: {
+          value: 35.8,
+          unit: '%',
+          status: 'optimal',
+          optimal_range: '25-60 %'
+        },
+        temperature: {
+          value: 21.5,
+          unit: '°C',
+          status: 'optimal',
+          optimal_range: '18-24 °C'
+        }
+      },
+      physical_properties: {
+        structure: 'granular',
+        compaction: 'light',
+        drainage: 'good',
+        aeration: 'good',
+        root_penetration: 'easy'
+      }
+    },
+    recommendations: {
+      immediate_actions: [
+        'Add potassium-rich fertilizer',
+        'Continue current soil management practices'
+      ],
+      amendments: [
+        'Apply compost monthly',
+        'Add kelp meal for potassium'
+      ],
+      long_term_improvement: [
+        'Maintain organic matter levels',
+        'Monitor pH regularly'
+      ],
+      maintenance: [
+        'Test soil every 6 months',
+        'Keep soil covered with mulch'
+      ],
+      priority: healthScore < 60 ? 'high' : healthScore < 80 ? 'medium' : 'low'
+    },
+    timestamp: new Date().toISOString()
   };
-}
+};
