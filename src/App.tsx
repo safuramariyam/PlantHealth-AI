@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+
 import { Leaf, ArrowLeft, RotateCcw } from 'lucide-react';
 import UploadArea from './components/UploadArea';
 import PlantDiseaseResults from './components/PlantDiseaseResults';
@@ -11,11 +12,20 @@ type AnalysisData =
   | Awaited<ReturnType<typeof analyzeSoilImage>>;
 
 function App() {
+  const [analysisType, setAnalysisType] = useState<'plant' | 'soil'>('plant');
   const [currentView, setCurrentView] = useState<'upload' | 'loading' | 'results'>('upload');
   const [loadingStage, setLoadingStage] = useState<'uploading' | 'analyzing' | 'generating'>('uploading');
   const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null);
 
+  // ✅ Add missing state variables
+  const [diseases, setDiseases] = useState<any[]>([]);
+  const [soilData, setSoilData] = useState<any | null>(null);
+  const [healthScore, setHealthScore] = useState<number>(0);
+  const [status, setStatus] = useState<'healthy' | 'warning' | 'critical'>('healthy');
+  const [imageUrl, setImageUrl] = useState<string>('');
+
   const handleImageUpload = async (file: File, type: 'plant' | 'soil') => {
+  try {
     setCurrentView('loading');
     
     // Simulate upload stage
@@ -24,30 +34,62 @@ function App() {
     
     // Simulate analysis stage
     setLoadingStage('analyzing');
-    await new Promise(resolve => setTimeout(resolve, 2000));
     
-    // Simulate recommendation generation
-    setLoadingStage('generating');
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    let results: AnalysisData;
     if (type === 'plant') {
-      results = await analyzePlantImage(file);
-    } else {
-      results = await analyzeSoilImage(file);
+      const result = await analyzePlantImage(file);
+      
+      // Set the data directly - no transformation needed
+      setAnalysisType('plant');
+      setDiseases(result.diseaseResults); // Already in correct format
+      setHealthScore(result.healthScore);
+      setStatus(result.status);
+      setImageUrl(result.imageUrl);
+      setAnalysisData(result); // Store full result
+      
+      // Switch to results view
+      setCurrentView('results');
+      
+    } else if (type === 'soil') {
+      const result = await analyzeSoilImage(file);
+      
+      // Set soil data
+      setAnalysisType('soil');
+      setSoilData(result.soilResults);
+      setHealthScore(result.healthScore);
+      setStatus(result.status as any);
+      setImageUrl(result.imageUrl);
+      setAnalysisData(result); // Store full result
+      
+      // Switch to results view
+      setCurrentView('results');
     }
-    setAnalysisData(results);
-    setCurrentView('results');
-  };
+    
+  } catch (error: any) {
+    console.error('Analysis failed:', error);
+    
+    // Show error to user
+    setCurrentView('upload'); // Go back to upload view
+    alert(`Analysis failed: ${error.message || 'Unknown error'}`);
+  }
+};
 
-  const resetApp = () => {
-    setCurrentView('upload');
-    setAnalysisData(null);
-    if (analysisData?.imageUrl) {
-      URL.revokeObjectURL(analysisData.imageUrl);
+const resetApp = () => {
+  setCurrentView('upload');
+  setDiseases([]);
+  setSoilData(null);
+  setHealthScore(0);
+  setStatus('healthy');
+  setImageUrl('');
+  
+  // Clean up object URL if exists
+  if (imageUrl) {
+    try {
+      URL.revokeObjectURL(imageUrl);
+    } catch (e) {
+      // Ignore cleanup errors
     }
-  };
-
+  }
+};
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50">
       {/* Header */}
@@ -102,7 +144,7 @@ function App() {
             
             <UploadArea 
               onImageUpload={handleImageUpload}
-              isAnalyzing={currentView === 'loading'}
+              isAnalyzing={currentView as String === 'loading'}
             />
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-12">
@@ -137,25 +179,25 @@ function App() {
           </div>
         )}
 
-        {currentView === 'results' && analysisData && (
-          <div className="space-y-8">
-            {analysisData.type === 'plant' ? (
-              <PlantDiseaseResults 
-                diseases={analysisData.diseaseResults}
-                healthScore={analysisData.healthScore}
-                status={analysisData.status}
-                imageUrl={analysisData.imageUrl}
-              />
-            ) : (
-              <SoilAnalysisResults 
-                soilData={analysisData.soilResults}
-                healthScore={analysisData.healthScore}
-                status={analysisData.status}
-                imageUrl={analysisData.imageUrl}
-              />
-            )}
-          </div>
-        )}
+        {currentView === 'results' && (
+  <div className="space-y-8">
+    {analysisData?.type === 'plant' ? (
+      <PlantDiseaseResults 
+        diseases={diseases}
+        healthScore={healthScore}
+        status={status}
+        imageUrl={imageUrl}
+      />
+    ) : (
+      <SoilAnalysisResults 
+        soilData={soilData}
+        healthScore={healthScore}
+        status={status as any}
+        imageUrl={imageUrl}
+      />
+    )}
+  </div>
+)}
       </main>
     </div>
   );

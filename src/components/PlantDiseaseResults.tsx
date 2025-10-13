@@ -122,11 +122,13 @@ export default function PlantDiseaseResults({ diseases, healthScore, status, ima
           <div className="bg-gradient-to-r from-red-50 to-orange-50 p-6 border-b border-gray-200">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center space-x-3">
-                <Bug className="w-6 h-6 text-red-500" />
-                <div>
-                  <h3 className="text-xl font-bold text-gray-800">{disease.diseaseName}</h3>
-                  {disease.scientificName && (
-                    <p className="text-sm text-gray-600 italic">{disease.scientificName}</p>
+          <Bug className="w-6 h-6 text-red-500" />
+          <div>
+            {/* Show plant name if available */}
+            {disease.plant && (
+              <div className="text-sm text-gray-600 font-medium mb-1">
+                {disease.plant}
+              </div>
                   )}
                 </div>
               </div>
